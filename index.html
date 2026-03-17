@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Prompt Dispenser 📋</title>
+    <style>
+        :root {
+            --primary-color: #6366f1;
+            --bg-color: #f1f5f9;
+            --card-bg: #ffffff;
+            --text-main: #1e293b;
+            --text-sub: #64748b;
+        }
+
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0; padding: 40px 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        h1 { margin-bottom: 8px; color: var(--primary-color); font-size: 2.2rem; font-weight: 900; }
+        .description { margin-bottom: 30px; color: var(--text-sub); }
+
+        /* ➕ 입력 및 필터 섹션 */
+        .control-panel {
+            width: 100%; max-width: 1100px;
+            display: flex; flex-direction: column; gap: 15px;
+            margin-bottom: 40px;
+        }
+
+        .input-group, .filter-group {
+            background: var(--card-bg); padding: 20px;
+            border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+        }
+
+        select, input {
+            padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;
+            outline: none; font-family: inherit; font-size: 14px;
+        }
+
+        #newPrompt { flex: 1; min-width: 250px; }
+
+        .add-btn {
+            background: var(--primary-color); color: white; border: none;
+            padding: 12px 25px; border-radius: 8px; font-weight: 700;
+            cursor: pointer; transition: 0.2s;
+        }
+        .add-btn:hover { background: #4f46e5; }
+
+        /* 📦 카드 그리드 */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 20px; width: 100%; max-width: 1100px;
+        }
+
+        .card {
+            background: var(--card-bg); padding: 25px; border-radius: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+            transition: 0.3s; cursor: pointer; border: 1px solid #e2e8f0;
+            display: flex; flex-direction: column; position: relative;
+        }
+
+        .card:hover { transform: translateY(-5px); border-color: var(--primary-color); }
+
+        .tags-row { display: flex; gap: 8px; margin-bottom: 15px; }
+        .tag {
+            font-size: 10px; font-weight: 800; padding: 4px 8px; border-radius: 5px;
+        }
+        .tag-ai { background: #eef2ff; color: var(--primary-color); }
+        .tag-use { background: #fef2f2; color: #ef4444; }
+
+        .prompt-text {
+            font-size: 15px; line-height: 1.6; color: #334155;
+            display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3;
+            -webkit-box-orient: vertical; overflow: hidden;
+        }
+
+        .delete-btn { position: absolute; top: 15px; right: 15px; border: none; background: none; color: #cbd5e1; cursor: pointer; }
+        .delete-btn:hover { color: #ef4444; }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
+            background: #1e293b; color: white; padding: 12px 25px;
+            border-radius: 50px; font-size: 13px; opacity: 0; visibility: hidden; transition: 0.3s;
+        }
+        .toast.show { opacity: 1; visibility: visible; }
+    </style>
+</head>
+<body>
+
+    <h1>📋 Prompt Dispenser</h1>
+    <p class="description">AI별, 용도별로 프롬프트를 관리하세요.</p>
+
+    <div class="control-panel">
+        <div class="input-group">
+            <select id="newAI">
+                <option value="ChatGPT">ChatGPT</option>
+                <option value="Midjourney">Midjourney</option>
+                <option value="Claude">Claude</option>
+                <option value="Gemini">Gemini</option>
+            </select>
+            <select id="newUse">
+                <option value="글쓰기">글쓰기</option>
+                <option value="이미지">이미지</option>
+                <option value="코딩">코딩</option>
+                <option value="기획/분석">기획/분석</option>
+            </select>
+            <input type="text" id="newPrompt" placeholder="프롬프트 내용을 입력하세요..." autocomplete="off">
+            <button class="add-btn" onclick="addNewCard()">추가</button>
+        </div>
+
+        <div class="filter-group">
+            <span style="font-weight: 700; font-size: 14px; color: var(--text-sub);">FILTER:</span>
+            <select id="filterAI" onchange="renderCards()">
+                <option value="All">모든 AI</option>
+                <option value="ChatGPT">ChatGPT</option>
+                <option value="Midjourney">Midjourney</option>
+                <option value="Claude">Claude</option>
+                <option value="Gemini">Gemini</option>
+            </select>
+            <select id="filterUse" onchange="renderCards()">
+                <option value="All">모든 용도</option>
+                <option value="글쓰기">글쓰기</option>
+                <option value="이미지">이미지</option>
+                <option value="코딩">코딩</option>
+                <option value="기획/분석">기획/분석</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="grid" id="promptGrid"></div>
+    <div id="toast" class="toast">복사 완료! 🚀</div>
+
+    <script>
+        const defaultData = [
+            { ai: 'ChatGPT', use: '글쓰기', text: '이 주제에 대해 5세 아이도 이해할 수 있게 비유를 들어 설명해줘.' },
+            { ai: 'Midjourney', use: '이미지', text: 'Cyberpunk city, neon lighting, rainy street, 8k resolution.' },
+            { ai: 'Claude', use: '기획/분석', text: '제공된 텍스트의 논리적 오류를 찾고 가독성을 높여서 리라이팅해줘.' },
+            { ai: 'ChatGPT', use: '코딩', text: '자바스크립트의 비동기 처리에 대해 예시 코드와 함께 주석을 달아 설명해줘.' },
+            { ai: 'Gemini', use: '기획/분석', text: '최신 뉴스 데이터를 바탕으로 이 사건의 장단점을 표 형식으로 요약해줘.' }
+        ];
+
+        let promptData = JSON.parse(localStorage.getItem('vending_v3')) || defaultData;
+
+        function renderCards() {
+            const grid = document.getElementById('promptGrid');
+            const fAI = document.getElementById('filterAI').value;
+            const fUse = document.getElementById('filterUse').value;
+            
+            grid.innerHTML = '';
+            
+            const filtered = promptData.filter(item => {
+                return (fAI === 'All' || item.ai === fAI) && (fUse === 'All' || item.use === fUse);
+            });
+
+            filtered.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.onclick = () => copyText(item.text);
+                card.innerHTML = `
+                    <button class="delete-btn" onclick="deleteCard(event, ${index})">&times;</button>
+                    <div class="tags-row">
+                        <span class="tag tag-ai">${item.ai}</span>
+                        <span class="tag tag-use">${item.use}</span>
+                    </div>
+                    <div class="prompt-text">${item.text}</div>
+                `;
+                grid.appendChild(card);
+            });
+            localStorage.setItem('vending_v3', JSON.stringify(promptData));
+        }
+
+        function addNewCard() {
+            const ai = document.getElementById('newAI').value;
+            const use = document.getElementById('newUse').value;
+            const text = document.getElementById('newPrompt').value.trim();
+            if (!text) return alert("내용을 입력해주세요!");
+            promptData.unshift({ ai, use, text });
+            document.getElementById('newPrompt').value = '';
+            renderCards();
+        }
+
+        function deleteCard(event, index) {
+            event.stopPropagation();
+            if(confirm("삭제하시겠습니까?")) {
+                promptData.splice(index, 1);
+                renderCards();
+            }
+        }
+
+        function copyText(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                const toast = document.getElementById('toast');
+                toast.classList.add('show');
+                setTimeout(() => toast.classList.remove('show'), 2000);
+            });
+        }
+
+        renderCards();
+    </script>
+</body>
+</html>
